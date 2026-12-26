@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/crvouga-organization/app-starter/main/hosting.schema.json",
+  "services": {
+    "web": {
+      "build": {
+        "dockerfile": "./Dockerfile",
+        "context": "."
+      },
+      "hostname": "web.example.com",
+      "port": 8080,
+      "health_path": "/health",
+      "env": {
+        "PORT": "8080",
+        "NODE_ENV": "production"
+      },
+      "secrets": ["SESSION_SECRET"],
+      "railway": {
+        "sleep": false
+      }
+    }
+  }
+}
