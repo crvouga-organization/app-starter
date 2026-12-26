@@ -19,6 +19,8 @@ env:
 jobs:
   manifest:
     name: Read manifest
+    # The template itself has no hosting.json; projects that adopt it do.
+    if: hashFiles('hosting.json') != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -50,7 +52,7 @@ jobs:
   build:
     name: Build ${{ matrix.service.name }}
     needs: manifest
-    if: needs.manifest.outputs.deploy == 'true' && needs.manifest.outputs.builds != '[]'
+    if: needs.manifest.result == 'success' && needs.manifest.outputs.deploy == 'true' && needs.manifest.outputs.builds != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -86,7 +88,7 @@ jobs:
     name: Deploy
     needs: [manifest, build]
     if: >-
-      !cancelled() && needs.manifest.outputs.deploy == 'true'
+      !cancelled() && needs.manifest.result == 'success' && needs.manifest.outputs.deploy == 'true'
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 90
