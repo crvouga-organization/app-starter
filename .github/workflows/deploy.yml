@@ -17,10 +17,23 @@ defaults:
 env:
   CHECK_JSONSCHEMA_VERSION: "0.40.0"
 jobs:
+  guard:
+    name: Guard
+    # The template itself has no hosting.json; projects that adopt it do.
+    runs-on: ubuntu-latest
+    outputs:
+      has_manifest: ${{ steps.check.outputs.has_manifest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        run: |
+          if [[ -f hosting.json ]]; then echo "has_manifest=true" >> "$GITHUB_OUTPUT"; else echo "has_manifest=false" >> "$GITHUB_OUTPUT"; fi
   manifest:
     name: Read manifest
-    # The template itself has no hosting.json; projects that adopt it do.
-    if: hashFiles('hosting.json') != ''
+    needs: guard
+    if: needs.guard.outputs.has_manifest == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

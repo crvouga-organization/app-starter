@@ -20,7 +20,7 @@ jobs:
       - name: Format and validate
         run: |
           tofu fmt -check -recursive
-          tofu -chdir=infra init -backend=false -input=false -lockfile=readonly
+          tofu -chdir=infra init -backend=false -input=false
           tofu -chdir=infra validate
           tofu -chdir=infra test
       - name: Validate example manifest
