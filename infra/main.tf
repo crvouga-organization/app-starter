@@ -14,13 +14,22 @@ locals {
     { for key, value in try(service.env, {}) : key => tostring(value) },
     { for env, key in local.secret_refs[name] : env => var.app_secrets[key] },
     local.database_enabled ? { DATABASE_URL = local.database_url } : {},
-    local.storage_enabled ? {
-      S3_BUCKET            = var.bucket_name
-      S3_ENDPOINT          = "https://${var.cloudflare_account_id}.r2.cloudflarestorage.com"
-      S3_REGION            = "auto"
-      S3_ACCESS_KEY_ID     = cloudflare_account_token.app[0].id
-      S3_SECRET_ACCESS_KEY = sha256(cloudflare_account_token.app[0].value)
-    } : {},
+    local.storage_enabled ? merge(
+      {
+        S3_BUCKET            = var.bucket_name
+        S3_ENDPOINT          = "https://${var.cloudflare_account_id}.r2.cloudflarestorage.com"
+        S3_REGION            = "auto"
+        S3_ACCESS_KEY_ID     = cloudflare_account_token.app[0].id
+        S3_SECRET_ACCESS_KEY = sha256(cloudflare_account_token.app[0].value)
+      },
+      { for env, standard in var.storage_env : env => lookup({
+        S3_BUCKET            = var.bucket_name
+        S3_ENDPOINT          = "https://${var.cloudflare_account_id}.r2.cloudflarestorage.com"
+        S3_REGION            = "auto"
+        S3_ACCESS_KEY_ID     = cloudflare_account_token.app[0].id
+        S3_SECRET_ACCESS_KEY = sha256(cloudflare_account_token.app[0].value)
+      }, standard) }
+    ) : {},
     var.otel != null && try(service.observability, true) ? {
       OTEL_SERVICE_NAME           = name
       OTEL_EXPORTER_OTLP_ENDPOINT = var.otel.endpoint
