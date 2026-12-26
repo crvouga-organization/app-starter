@@ -119,15 +119,16 @@ resource "cloudflare_account_token" "app" {
 }
 
 module "service" {
-  for_each       = local.public
-  source         = "./modules/railway-service"
-  project_id     = railway_project.this.id
-  environment_id = railway_project.this.default_environment.id
-  zone_id        = var.zones[var.primary_zone]
-  region         = var.region
-  service        = local.module_services[each.key]
-  image          = local.images[each.key]
-  variables      = local.variables[each.key]
+  for_each          = local.public
+  source            = "./modules/railway-service"
+  project_id        = railway_project.this.id
+  environment_id    = railway_project.this.default_environment.id
+  zone_id           = var.zones[var.primary_zone]
+  region            = var.region
+  service           = local.module_services[each.key]
+  image             = local.images[each.key]
+  variables         = local.variables[each.key]
+  registry_password = try(var.app_secrets[local.module_services[each.key].railway.registry.vault_key], null)
 }
 
 module "internal_service" {
