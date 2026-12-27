@@ -27,8 +27,8 @@ records, optional storage and database branch, and encrypted deployment state.
    appropriate for a new project.
 5. On `main`, a push or manual dispatch validates the manifest, builds any
    declared images, then runs `infra/` against `app.tfstate` in the dedicated
-   R2 bucket. The workflow applies its saved plan automatically with Railway
-   parallelism set to one. Confirm that each public probe succeeds.
+   R2 bucket. The workflow checks its encrypted saved plan before applying that same
+   plan with Railway parallelism set to one. Confirm that each public probe succeeds.
 
 ## Deployment inputs
 
@@ -63,13 +63,17 @@ for Railway options including volumes and replicas. Configure optional OIDC
 or telemetry with this project's own credentials. The workflow supplies no
 telemetry configuration by default.
 
-Removing a manifest entry can plan destruction. Review changes to live
-resources before merging. Keep protected resources in configuration during
-adoption and never disable their destruction guards to force a plan through.
+The [deployment gate](scripts/review-plan.jq) allows creates, in-place
+updates, data reads and unchanged resources. A failed check, unknown action,
+deletion, replacement, import, move or state removal stops deployment.
+Checks that need computed values still run at apply time. Handle ownership
+transfers separately with encrypted backups and an operator-reviewed saved
+plan. Keep destruction guards enabled. Never print or upload the JSON plan,
+which contains sensitive values.
 
 ## Local checks
 
-Run `bash scripts/check-isolation.sh`, `actionlint`, `tofu fmt -check -recursive`
+Run `bash scripts/check-isolation.sh`, `bash scripts/test-plan.sh`, `actionlint`, `tofu fmt -check -recursive`
 and `check-jsonschema --schemafile hosting.schema.json hosting.json.example`
 (add `hosting.json` if present). The isolation check scans all tracked text
 including new workflows. Check runs OpenTofu 1.13.0 with backend initialization

@@ -180,6 +180,13 @@ jobs:
         run: tofu -chdir=infra init -input=false -lockfile=readonly -backend-config=backend.backend.json
       - name: Plan
         run: tofu -chdir=infra plan -input=false -lock-timeout=15m -parallelism=1 -out=app.tfplan
+      - name: Review saved plan
+        run: |
+          set -euo pipefail
+          if ! tofu -chdir=infra show -json app.tfplan | jq -e -f scripts/review-plan.jq >/dev/null; then
+            echo '::error::Deployment plan refused. Review state ownership and changes with the operator.'
+            exit 1
+          fi
       - name: Apply
         run: tofu -chdir=infra apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
       - name: Check public endpoints
