@@ -19,6 +19,8 @@ jobs:
         with:
           tofu_version: 1.13.0
           tofu_wrapper: false
+      - name: Exercise the saved plan gate
+        run: bash scripts/test-plan.sh
       - name: Format, validate and test with mock providers
         run: |
           tofu fmt -check -recursive
