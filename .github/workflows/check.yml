@@ -23,6 +23,17 @@ jobs:
         run: bash scripts/test-plan.sh
       - name: Verify fresh backend plans and secret metadata
         run: bash bootstrap/test-review.sh
+      - name: Verify the operator-only project token provider
+        working-directory: bootstrap/railway
+        env:
+          GOTOOLCHAIN: go1.27.5
+        run: |
+          bash build.sh
+          tofu init -input=false -backend=false -lockfile=readonly -plugin-dir="$PWD/.terraform/mirror"
+          tofu validate
+          cd provider
+          go vet ./...
+          go test -count=1 ./...
       - name: Validate one-time credential retirement
         run: |
           tofu -chdir=bootstrap/retire init -backend=false -input=false -lockfile=readonly

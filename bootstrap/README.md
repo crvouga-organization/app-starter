@@ -111,3 +111,12 @@ GitHub secrets are write-only. A new passphrase cannot decrypt old state.
 If the original key or state is missing, stop and recover from backups.
 Never apply from an empty directory, replace live resources or remove
 destruction guards as a recovery shortcut.
+
+
+## Railway access for an existing environment
+
+The [project token root](railway/README.md) issues and verifies a credential for
+one existing environment in a separate encrypted operator state. It also handles
+explicit revocation by verified token ID. The bootstrap and current deployment
+workflow do not call it. A project token requires a release client that uses
+`Project-Access-Token`. Never put it in a bearer-token input.
