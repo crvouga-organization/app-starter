@@ -21,6 +21,11 @@ jobs:
           tofu_wrapper: false
       - name: Exercise the saved plan gate
         run: bash scripts/test-plan.sh
+      - name: Validate one-time credential retirement
+        run: |
+          tofu -chdir=bootstrap/retire init -backend=false -input=false -lockfile=readonly
+          tofu -chdir=bootstrap/retire validate
+          bash bootstrap/retire/test.sh
       - name: Format, validate and test with mock providers
         run: |
           tofu fmt -check -recursive

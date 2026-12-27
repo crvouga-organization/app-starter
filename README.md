@@ -71,6 +71,13 @@ transfers separately with encrypted backups and an operator-reviewed saved
 plan. Keep destruction guards enabled. Never print or upload the JSON plan,
 which contains sensitive values.
 
+## Removing a database dependency
+
+After removing the last database input from all release paths, use the
+[one-time operator procedure](bootstrap/retire/README.md) to remove the
+redundant repository credential copies. A new project can omit that directory
+and its validation step.
+
 ## Local checks
 
 Run `bash scripts/check-isolation.sh`, `bash scripts/test-plan.sh`, `actionlint`, `tofu fmt -check -recursive`
