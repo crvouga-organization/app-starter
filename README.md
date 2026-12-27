@@ -73,7 +73,7 @@ which contains sensitive values.
 
 ## Retiring unused credentials
 
-After moving off legacy database, dispatch, registry or backend inputs, use the
+After moving off legacy database, dispatch, registry, DNS or backend inputs, use the
 [one-time operator procedure](bootstrap/retire/README.md) to remove the
 redundant repository credential copies. A new project can omit that directory
 and its validation step.
