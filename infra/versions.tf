@@ -10,7 +10,7 @@ terraform {
     cloudflare  = { source = "cloudflare/cloudflare", version = "= 5.26.0" }
     planetscale = { source = "planetscale/planetscale", version = "= 1.12.0" }
   }
-  backend "s3" {}
+  backend "local" {}
   encryption {
     key_provider "pbkdf2" "state" { passphrase = var.state_passphrase }
     method "aes_gcm" "state" { keys = key_provider.pbkdf2.state }

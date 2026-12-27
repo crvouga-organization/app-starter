@@ -10,6 +10,7 @@ mock_provider "railway" {
   }
   mock_resource "railway_custom_domain" {
     defaults = {
+      id                        = "12345678-1234-4234-8234-123456789015"
       dns_record_value          = "service.up.railway.app"
       verification_host_label   = "_railway-verify.app.example.com"
       verification_record_value = "verification-value"
@@ -51,6 +52,7 @@ variables {
   postgres_organization        = "org"
   database_name                = "appdb"
   bucket_name                  = "app-bucket"
+  state_bucket                 = "app-state"
   zones                        = { "example.com" = "zone-primary" }
   primary_zone                 = "example.com"
   app_secrets                  = { SESSION_SECRET = "session" }
@@ -79,6 +81,21 @@ run "hosts_the_manifest_with_own_resources" {
   assert {
     condition     = module.service["web"].id != null && length(module.service) == 1 && length(module.internal_service) == 1
     error_message = "Services with a hostname are public; the others are internal."
+  }
+  assert {
+    condition = (
+      output.release_binding.manifest_sha256 == sha256(jsonencode(var.manifest)) &&
+      output.release_binding.repository == var.repository &&
+      output.release_binding.project_id == railway_project.this.id &&
+      output.release_binding.environment_id == railway_project.this.default_environment.id &&
+      output.release_binding.services.web.id == module.service["web"].id &&
+      output.release_binding.services.sidecar.id == module.internal_service["sidecar"].id &&
+      length(output.release_binding.services.sidecar.domains) == 0 &&
+      length(output.release_binding.services.web.domains) == 2 &&
+      output.release_binding.services.web.domains["web.example.com"] == module.service["web"].domain_id &&
+      output.release_binding.services.web.domains["www.example.app"] == railway_custom_domain.alias["www.example.app"].id
+    )
+    error_message = "Bind every service, its domains and the exact manifest to this environment."
   }
   assert {
     condition     = local.images["web"] == "docker.io/owner/app-web:revision" && local.images["sidecar"] == "ghcr.io/vendor/sidecar:1.0.0"
@@ -149,4 +166,16 @@ run "image_only_without_optional_inputs" {
     )
     error_message = "An internal published image needs no build, public zone, app secrets, database or object storage."
   }
+}
+
+run "rejects_state_bucket_for_data" {
+  command = plan
+  variables { bucket_name = "app-state" }
+  expect_failures = [var.bucket_name]
+}
+
+run "rejects_empty_secret" {
+  command = plan
+  variables { app_secrets = { SESSION_SECRET = "" } }
+  expect_failures = [var.app_secrets]
 }

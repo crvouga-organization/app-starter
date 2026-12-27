@@ -11,8 +11,8 @@ variable "repository" {
   type        = string
   description = "owner/name of this repository."
   validation {
-    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.repository))
-    error_message = "Use owner/name."
+    condition     = can(regex("^[A-Za-z0-9-]+/[a-z0-9][a-z0-9._-]*$", var.repository))
+    error_message = "Use owner/name with a lowercase repository name."
   }
 }
 
@@ -47,13 +47,15 @@ variable "manifest" {
   }
 }
 
-# Secrets declared in hosting.json, supplied by the deploy workflow from
-# this repository's own GitHub secrets. Names are the document keys; the
-# manifest maps environment variables to them.
+# Runtime values come from the operator. The manifest maps secret names to variables.
 variable "app_secrets" {
   type      = map(string)
   sensitive = true
   default   = {}
+  validation {
+    condition     = alltrue([for value in values(var.app_secrets) : try(length(trimspace(value)) > 0, false)])
+    error_message = "Supply a nonempty value for each application secret."
+  }
 }
 
 variable "railway_token" {
@@ -92,7 +94,11 @@ variable "image_owner" {
 }
 variable "image_prefix" {
   type        = string
-  description = "Docker Hub prefix: images are docker.io/<namespace>/<prefix>-<service>:<tag>."
+  description = "The Docker Hub prefix is the repository name."
+  validation {
+    condition     = var.image_prefix == try(split("/", var.repository)[1], "")
+    error_message = "Use the repository name as the common image prefix for setup and releases."
+  }
 }
 
 variable "zones" {
@@ -125,10 +131,24 @@ variable "database_name" {
   description = "PlanetScale database name. Empty: this repository uses no database."
 }
 
+variable "state_bucket" {
+  type        = string
+  description = "The project state bucket from bootstrap. Keep it separate from application storage."
+  nullable    = false
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.state_bucket))
+    error_message = "Provide the dedicated release state bucket name."
+  }
+}
+
 variable "bucket_name" {
   type        = string
   default     = ""
   description = "R2 bucket name. Empty: this repository uses no object storage."
+  validation {
+    condition     = var.bucket_name != var.state_bucket
+    error_message = "Choose a separate bucket for application data."
+  }
 }
 
 variable "storage_env" {

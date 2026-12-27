@@ -183,3 +183,20 @@ output "database_url" {
 output "bucket_name" {
   value = local.storage_enabled ? cloudflare_r2_bucket.app[0].name : null
 }
+
+# Operator readback for the release credential. No runtime values or tokens.
+output "release_binding" {
+  value = {
+    repository      = var.repository
+    manifest_sha256 = sha256(jsonencode(var.manifest))
+    project_id      = railway_project.this.id
+    environment_id  = railway_project.this.default_environment.id
+    services = { for name, service in local.services : name => {
+      id = try(module.service[name].id, module.internal_service[name].id)
+      domains = merge(
+        try({ (service.hostname) = module.service[name].domain_id }, {}),
+        { for alias, settings in local.aliases : alias => railway_custom_domain.alias[alias].id if settings.service == name }
+      )
+    } }
+  }
+}
