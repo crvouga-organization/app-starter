@@ -37,23 +37,36 @@ review retire reject '.resource_changes[0].change.actions = ["delete","create"]'
 review retire reject '.variables.repository.value = "other/example"'
 review retire reject '.resource_drift = [.resource_changes[0]]'
 review retire reject '.errored = true'
-for group in dispatch publishing backend registry docker dns; do
+for group in dispatch publishing backend registry docker dns railway; do
   case "$group" in
     dispatch) names='["DEPLOY_DISPATCH_TOKEN"]' ;;
     publishing) names='["DEPLOY_DISPATCH_TOKEN","GHCR_TOKEN"]' ;;
     registry) names='["GHCR_PUBLISH_TOKEN"]' ;;
     docker) names='["DOCKER_USERNAME","DOCKER_PASSWORD"]' ;;
     dns) names='["CLOUDFLARE_API_TOKEN"]' ;;
+    railway) names='["RAILWAY_TOKEN"]' ;;
     backend) names='["STATE_ACCESS_KEY_ID","STATE_SECRET_ACCESS_KEY"]' ;;
   esac
   test_plan "$group" "$names"
   review import allow '.'
   review import reject '.variables.purpose.value="database"'
+  review import reject '.resource_changes[0].change.before.remote_updated_at="2026-04-01 00:00:00 +0000 UTC"'
+  review import reject '.resource_changes[0].change.actions=["delete","create"]'
   plan=$(jq -c '.resource_changes[].change |= (del(.importing) | .actions = ["delete"])' <<<"$plan")
   review retire allow '.'
   review retire reject 'del(.resource_changes[0])'
   review retire reject '.resource_changes[0].change.before.remote_updated_at="2026-04-01 00:00:00 +0000 UTC"'
   review retire reject '.resource_changes[0].change.actions=["update"]'
+  review retire reject '.resource_changes[0].change.actions=["delete","create"]'
+  review retire reject '.resource_changes[0].change.actions=["create","delete"]'
+done
+for other in RAILWAY_RELEASE CLOUDFLARE_API_TOKEN STATE_PASSPHRASE PROJECT_STATE_PASSPHRASE PROJECT_STATE_ACCESS_KEY_ID PROJECT_STATE_SECRET_ACCESS_KEY; do
+  for names in "[\"$other\"]" "[\"RAILWAY_TOKEN\",\"$other\"]"; do
+    test_plan railway "$names"
+    review import reject '.'
+    plan=$(jq -c '.resource_changes[].change |= (del(.importing) | .actions = ["delete"])' <<<"$plan")
+    review retire reject '.'
+  done
 done
 test_plan database '["DEPLOY_DISPATCH_TOKEN"]'
 review import reject '.'
