@@ -1,3 +1,4 @@
+mock_provider "github" {}
 mock_provider "cloudflare" {
   mock_data "cloudflare_account_api_token_permission_groups_list" {
     defaults = { result = [{ id = "object-write", name = "Workers R2 Storage Bucket Item Write", scopes = [] }] }
@@ -32,12 +33,18 @@ run "isolated_backend" {
     error_message = "Allow only object access in this account's single state bucket."
   }
   assert {
-    condition = output.repository == var.repository && issensitive(output.github_secrets) && output.github_secrets == join("\n", [
-      "CLOUDFLARE_ACCOUNT_ID=${var.cloudflare_account_id}",
-      "STATE_BUCKET=${var.state_bucket}",
-      "STATE_ACCESS_KEY_ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "STATE_SECRET_ACCESS_KEY=${sha256("mock-token")}",
-      "STATE_PASSPHRASE=${var.state_passphrase}",
+    condition = output.repository == var.repository && length(github_actions_secret.backend) == 5 && alltrue([
+      for name, value in {
+        CLOUDFLARE_ACCOUNT_ID   = var.cloudflare_account_id
+        STATE_BUCKET            = var.state_bucket
+        STATE_ACCESS_KEY_ID     = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        STATE_SECRET_ACCESS_KEY = sha256("mock-token")
+        STATE_PASSPHRASE        = var.state_passphrase
+      } :
+      github_actions_secret.backend[name].repository == "app" &&
+      github_actions_secret.backend[name].secret_name == name &&
+      github_actions_secret.backend[name].value == value &&
+      issensitive(github_actions_secret.backend[name].value)
     ])
     error_message = "Hand off only the repository's backend inputs, never the raw token or bootstrap key."
   }

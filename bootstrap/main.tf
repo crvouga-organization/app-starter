@@ -2,6 +2,7 @@
 terraform {
   required_version = "~> 1.13.0"
   required_providers {
+    github     = { source = "integrations/github", version = "= 6.13.0" }
     cloudflare = { source = "cloudflare/cloudflare", version = "= 5.26.0" }
   }
   backend "local" {}
@@ -122,15 +123,24 @@ resource "cloudflare_account_token" "state" {
 
 output "repository" { value = var.repository }
 
-# Feed directly to gh secret set -f - over stdin. All values are single-line
-# dotenv-safe strings. R2 uses the token ID and SHA-256 of its one-time value.
-output "github_secrets" {
-  sensitive = true
-  value = join("\n", [
-    "CLOUDFLARE_ACCOUNT_ID=${var.cloudflare_account_id}",
-    "STATE_BUCKET=${cloudflare_r2_bucket.state.name}",
-    "STATE_ACCESS_KEY_ID=${cloudflare_account_token.state.id}",
-    "STATE_SECRET_ACCESS_KEY=${sha256(cloudflare_account_token.state.value)}",
-    "STATE_PASSPHRASE=${terraform_data.deployment.input}",
-  ])
+# Provider credentials stay on the operator machine. Only the five backend
+# settings are written to the destination repository.
+provider "github" { owner = split("/", var.repository)[0] }
+
+locals {
+  backend_inputs = {
+    CLOUDFLARE_ACCOUNT_ID   = var.cloudflare_account_id
+    STATE_BUCKET            = cloudflare_r2_bucket.state.name
+    STATE_ACCESS_KEY_ID     = cloudflare_account_token.state.id
+    STATE_SECRET_ACCESS_KEY = sha256(cloudflare_account_token.state.value)
+    STATE_PASSPHRASE        = terraform_data.deployment.input
+  }
+}
+
+resource "github_actions_secret" "backend" {
+  for_each    = toset(keys(local.backend_inputs))
+  repository  = split("/", var.repository)[1]
+  secret_name = each.key
+  value       = local.backend_inputs[each.key]
+  lifecycle { prevent_destroy = true }
 }
