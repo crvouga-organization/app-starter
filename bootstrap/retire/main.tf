@@ -32,8 +32,13 @@ variable "passphrase" {
 variable "repository" {
   type = string
   validation {
-    condition     = can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$", var.repository))
-    error_message = "Supply the exact destination owner and repository."
+    # Provider initialization must also validate the selected copies and
+    # passphrase during a destroy plan, before any remote deletion.
+    condition = (
+      can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$", var.repository)) &&
+      length(var.copies) == 3 && length(trimspace(var.passphrase)) >= 32
+    )
+    error_message = "Supply the exact destination, all three database credentials and the operator key."
   }
 }
 
