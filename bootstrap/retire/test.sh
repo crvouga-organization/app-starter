@@ -37,10 +37,13 @@ review retire reject '.resource_changes[0].change.actions = ["delete","create"]'
 review retire reject '.variables.repository.value = "other/example"'
 review retire reject '.resource_drift = [.resource_changes[0]]'
 review retire reject '.errored = true'
-for group in dispatch publishing backend; do
+for group in dispatch publishing backend registry docker dns; do
   case "$group" in
     dispatch) names='["DEPLOY_DISPATCH_TOKEN"]' ;;
     publishing) names='["DEPLOY_DISPATCH_TOKEN","GHCR_TOKEN"]' ;;
+    registry) names='["GHCR_PUBLISH_TOKEN"]' ;;
+    docker) names='["DOCKER_USERNAME","DOCKER_PASSWORD"]' ;;
+    dns) names='["CLOUDFLARE_API_TOKEN"]' ;;
     backend) names='["STATE_ACCESS_KEY_ID","STATE_SECRET_ACCESS_KEY"]' ;;
   esac
   test_plan "$group" "$names"
@@ -57,6 +60,12 @@ review import reject '.'
 test_plan publishing '["GHCR_TOKEN"]'
 review import reject '.'
 test_plan backend '["STATE_PASSPHRASE","STATE_SECRET_ACCESS_KEY"]'
+review import reject '.'
+test_plan dns '["CLOUDFLARE_API_TOKEN","CLOUDFLARE_ACCOUNT_ID"]'
+review import reject '.'
+test_plan docker '["DOCKER_PASSWORD"]'
+review import reject '.'
+test_plan registry '["GHCR_TOKEN"]'
 review import reject '.'
 test_plan other '["STATE_PASSPHRASE"]'
 review import reject '.'

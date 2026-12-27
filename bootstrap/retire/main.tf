@@ -32,7 +32,7 @@ variable "passphrase" {
 variable "purpose" {
   type = string
   validation {
-    condition     = contains(["database", "dispatch", "publishing", "backend"], var.purpose)
+    condition     = contains(["database", "dispatch", "publishing", "backend", "registry", "docker", "dns"], var.purpose)
     error_message = "Select one documented retirement group."
   }
 }
@@ -43,6 +43,9 @@ locals {
     dispatch   = ["DEPLOY_DISPATCH_TOKEN"]
     publishing = ["DEPLOY_DISPATCH_TOKEN", "GHCR_TOKEN"]
     backend    = ["STATE_ACCESS_KEY_ID", "STATE_SECRET_ACCESS_KEY"]
+    registry   = ["GHCR_PUBLISH_TOKEN"]
+    docker     = ["DOCKER_PASSWORD", "DOCKER_USERNAME"]
+    dns        = ["CLOUDFLARE_API_TOKEN"]
   }
 }
 

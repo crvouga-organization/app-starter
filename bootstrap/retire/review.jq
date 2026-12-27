@@ -4,7 +4,10 @@ def expected:
   {database:["PLANETSCALE_ORGANIZATION","PLANETSCALE_SERVICE_TOKEN","PLANETSCALE_SERVICE_TOKEN_ID"],
    dispatch:["DEPLOY_DISPATCH_TOKEN"],
    publishing:["DEPLOY_DISPATCH_TOKEN","GHCR_TOKEN"],
-   backend:["STATE_ACCESS_KEY_ID","STATE_SECRET_ACCESS_KEY"]}[$purpose];
+   backend:["STATE_ACCESS_KEY_ID","STATE_SECRET_ACCESS_KEY"],
+   registry:["GHCR_PUBLISH_TOKEN"],
+   docker:["DOCKER_PASSWORD","DOCKER_USERNAME"],
+   dns:["CLOUDFLARE_API_TOKEN"]}[$purpose];
 def eligible:
   .change.before as $b |
   $b.secret_name as $name |
