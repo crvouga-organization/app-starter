@@ -1,0 +1,39 @@
+variable "repository" {
+  type     = string
+  nullable = false
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+/[a-z0-9][a-z0-9._-]*$", var.repository))
+    error_message = "Use the full owner and lowercase repository name."
+  }
+}
+
+variable "credential" {
+  type = object({
+    repository      = string
+    token           = string
+    token_id        = string
+    project_id      = string
+    environment_id  = string
+    manifest_sha256 = string
+    services = map(object({
+      id      = string
+      domains = map(string)
+    }))
+  })
+  sensitive = true
+  nullable  = false
+  validation {
+    condition = (
+      var.credential.repository == var.repository &&
+      length(trimspace(var.credential.token)) > 0 &&
+      can(regex("^[a-f0-9]{64}$", var.credential.manifest_sha256)) &&
+      length(var.credential.services) > 0 &&
+      length(distinct([for s in var.credential.services : s.id])) == length(var.credential.services) &&
+      alltrue([for id in concat(
+        [var.credential.token_id, var.credential.project_id, var.credential.environment_id],
+        flatten([for service in var.credential.services : concat([service.id], values(service.domains))])
+      ) : can(regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", id))])
+    )
+    error_message = "Provide the verified token and unique resource identities for this repository."
+  }
+}

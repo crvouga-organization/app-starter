@@ -120,7 +120,7 @@
           }
         },
         "secrets": {
-          "description": "Names of this repository's GitHub secrets: a list keeps each name, an object maps an environment variable to the secret name.",
+          "description": "Names of operator-supplied application secrets: a list keeps each name, an object maps an environment variable to the secret name.",
           "$ref": "#/$defs/references"
         },
         "observability": {

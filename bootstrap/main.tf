@@ -68,7 +68,7 @@ variable "state_bucket" {
 }
 
 # Bind these inputs to one encrypted state. Changing the key would make
-# app.tfstate unreadable, even if the bucket and token were unchanged.
+# release.tfstate unreadable, even if the bucket and token were unchanged.
 resource "terraform_data" "deployment" {
   input = var.state_passphrase
   triggers_replace = {

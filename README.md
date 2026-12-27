@@ -1,89 +1,100 @@
-# app-starter
+# Application starter
 
-Copy this starter into an application repository. Its workflows validate a
-local manifest, publish built images to Docker Hub, deploy with OpenTofu and
-probe each public service. The repository owns its Railway project, DNS
-records, optional storage and database branch, and encrypted deployment state.
+Copy the tracked files into a lowercase application repository. Each project
+owns its hosting manifest, provider locks, deployment workflow, state and
+recovery material. The default branch is `main`. The template itself has no
+`hosting.json`, so its deployment stops after the guard.
 
-## Adopt the starter
+## Ownership
 
-1. Use the template or copy the tracked files in `bootstrap/`, `infra/` and
-   `scripts/` (including both provider locks), `hosting.schema.json`,
-   `hosting.json.example` and both workflows under `.github/workflows/`.
-   Merge the ignore rules in `.gitignore`. Copy from Git, never from an
-   initialized work directory. Keep the **Check** job and isolation guard
-   when merging with existing workflows. The workflows assume `main`.
-2. Prepare a public image or add your app and Dockerfile. Copy
-   `hosting.json.example` to `hosting.json` and edit it. Use
-   `"$schema": "./hosting.schema.json"` and keep both files at the root.
-   With no `hosting.json` the deploy workflow skips deployment.
-3. Follow the [operator bootstrap](bootstrap/README.md) **before** pushing
-   the manifest to `main`. Set the additional repository secrets and
-   variables below. Use credentials dedicated to this project.
-4. Validate in a pull request. Before adopting live infrastructure, pause
-   deployments, back up its encrypted state and data, import existing
-   resources into the correct root and review a saved plan. Stop on
-   unexpected creates, replacements or deletes. An empty state is only
-   appropriate for a new project.
-5. On `main`, a push or manual dispatch validates the manifest, builds any
-   declared images, then runs `infra/` against `app.tfstate` in the dedicated
-   R2 bucket. The workflow checks its encrypted saved plan before applying that same
-   plan with Railway parallelism set to one. Confirm that each public probe succeeds.
-
-## Deployment inputs
-
-Use repository Actions secrets for credentials and Actions variables for
-non-secret configuration. Leave optional inputs unset when unused.
-
-| Feature | Secrets | Variables and behavior |
+| Root | Run by | State and purpose |
 | --- | --- | --- |
-| Deployment | `RAILWAY_TOKEN` with project creation access, plus the five bootstrap secrets | `RAILWAY_REGION` defaults to `us-west2` |
-| `build` | `DOCKER_USERNAME` and `DOCKER_PASSWORD` (Docker Hub write token) | Use a lowercase repository name. Make `docker.io/<username>/<repository>-<service>` public. Builds publish `latest` and the Git SHA. Railway pulls the SHA tag. |
-| `image` | None for the image | A public image skips the build and keeps its supplied tag or digest. |
-| Public hostnames | `CLOUDFLARE_API_TOKEN` with DNS edit and zone read for the project's zones | Set `PRIMARY_ZONE` to the zone name and `ZONE_IDS` to a JSON map such as `{"example.com":"zone-id"}`. Without hostnames, omit both. The map defaults to `{}`. |
-| App object storage | The project's `CLOUDFLARE_API_TOKEN` also needs R2 write and account token management for this feature | `BUCKET_NAME` enables a separate R2 data bucket and injects `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. Never use the state bucket. |
-| PostgreSQL | `PLANETSCALE_ORGANIZATION`, `PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN` | `DATABASE_NAME` names an existing project-owned PlanetScale database. The root manages its `main` Postgres branch and app role, then injects `DATABASE_URL`. Import an existing branch first. |
+| `bootstrap/` | Operator | Encrypted local state for a dedicated R2 state bucket, a bucket-only token and five Actions secrets |
+| `infra/` | Operator | Encrypted local state for the Railway project, services, variables, settings, domains, DNS and optional data resources |
+| `bootstrap/railway/` | Operator | Separate encrypted state for one project token in one environment |
+| `bootstrap/access/` | Operator | Separate encrypted state for the repository's `RAILWAY_RELEASE` secret |
+| `release/` | Actions | Encrypted `release.tfstate` in the project bucket for one image deployment operation per service |
 
-### Application secrets and health
+Keep the operator keys, provider credentials and runtime values out of
+Actions. Keep a recoverable encrypted backup of every state independently of
+its key. The operator and release roots deliberately have different keys,
+even though both accept a variable called `state_passphrase`.
 
-Declare secret **names** under each service's `secrets`. A list keeps the
-names. An object maps environment variables to secret names. For each name,
-add a repository secret and explicitly include it in both the step's `env`
-and the jq `$allowed` object in **Configure state and inputs**. Follow
-`SESSION_SECRET` in the example. Missing or empty requested secrets fail the
-deployment. Omit `secrets` if none are needed. Keep provider and state
-credentials out of this mapping.
+## First deployment
 
-Choose exactly one of `build` or `image` and specify `port`. A service without
-`hostname` is internal. A public service can have `aliases`. Set
-`health_path` to the public readiness path (default `/`). Setting
-`health_check` to `false` disables Railway's deployment probe only. The workflow
-still checks public endpoints after applying. See [the schema](hosting.schema.json)
-for Railway options including volumes and replicas. Configure optional OIDC
-or telemetry with this project's own credentials. The workflow supplies no
-telemetry configuration by default.
+1. Copy `bootstrap/`, `infra/`, `release/`, `scripts/`, `.github/workflows/`,
+   `hosting.schema.json`, `hosting.json.example` and the ignore rules from Git.
+   Include all tracked provider locks. Keep the isolation check in both
+   workflows. Validate your copy in a pull request.
+2. Edit a copy of the example as `hosting.json`. Run the schema check below.
+   Provide a public prebuilt image or a Dockerfile for each service. For built
+   images, supply `DOCKER_USERNAME` and `DOCKER_PASSWORD` for the existing Docker
+   Hub publisher and allow public pulls of `docker.io/<owner>/<repo>-<service>`.
+3. Follow the [operator procedure](bootstrap/README.md). For a new repository
+   that builds images, first land the workflow with only the manual trigger
+   enabled. Dispatch **Deploy** on `main` with **publish_only** checked. Confirm
+   the SHA tags are pullable. Use that revision for operator setup. Restore
+   the normal push trigger after verifying access. Prebuilt services need no
+   build or registry login and can be prepared before merging the manifest.
+4. Confirm **Check** passes. A push to `main` or a normal manual dispatch on
+   that branch validates the local manifest, builds images, checks live
+   identities and applies an encrypted saved release plan serially. Verify
+   the exact active images, public probes and recovery backup.
 
-The [deployment gate](scripts/review-plan.jq) allows creates, in-place
-updates, data reads and unchanged resources. A failed check, unknown action,
-deletion, replacement, import, move or state removal stops deployment.
-Checks that need computed values still run at apply time. Handle ownership
-transfers separately with encrypted backups and an operator-reviewed saved
-plan. Keep destruction guards enabled. Never print or upload the JSON plan,
-which contains sensitive values.
+For an existing project, pause writers and review existing state and live IDs
+first. Back up data and state. Transfer ownership with separately reviewed
+state-only removal and import plans. Preserve the old backend and credentials
+until verification. Starting with empty state against an existing service can
+create duplicates or overwrite secrets.
 
-## Retiring unused credentials
+## Manifest and runtime
 
-After moving off legacy database, dispatch, registry, DNS or backend inputs, use the
-[one-time operator procedure](bootstrap/retire/README.md) to remove the
-redundant repository credential copies. A new project can omit that directory
-and its validation step.
+Choose exactly one of `build` or `image` per service and set `port`. Built
+images use the full revision tag. Pin prebuilt images to an immutable release.
+Omit `hostname` for internal services. A public service can have aliases.
+Set `health_path` to a path returning HTTP 2xx, defaulting to `/`.
+Setting `health_check` to false disables only Railway's deployment probe.
+The [schema](hosting.schema.json) also covers volumes and replicas.
+
+Use `env` for public configuration. Declare names in `secrets` as a list or a
+map from environment variable to operator secret name. Supply values via the
+operator's `app_secrets` input. The example requires `SESSION_SECRET`.
+Never put secret values in the manifest. Supply project-owned identity and
+telemetry settings only when required. Setting `observability` to false opts
+a service out of the optional operator telemetry configuration.
+
+A manifest change needs operator review before a release. Reconcile the
+project in `infra/`, review the new binding and update the existing delivery
+state. Do this before merging the new manifest with competing releases paused.
+The bound digest covers the complete manifest encoded by OpenTofu. Formatting
+changes alone leave the digest unchanged.
+
+## Release checks
+
+The deployment receives `RAILWAY_RELEASE`, the five backend entries and the
+Docker namespace for built images. The registry write token is used in the
+build job. The project token uses Railway's `Project-Access-Token` header.
+Each service must have the expected name, ID, environment and verified domain
+set, including ports and aliases. Both [general](scripts/review-plan.jq) and
+[release](scripts/review-release.jq) checks inspect the saved plan. Any
+unexpected address, identity, image, drift, deferred read, unknown check,
+move, import, deletion or replacement stops deployment. Never log or upload
+JSON plans. They include secret values.
+
+After a successful apply, the verifier checks each service's configured
+image, latest successful deployment and active deployment ID. Public
+health probes run separately. A successful build alone does not establish
+production readiness. Use the [credential retirement procedure](bootstrap/retire/README.md)
+only after verifying deployment, every remaining caller and recovery.
 
 ## Local checks
 
-Run `bash scripts/check-isolation.sh`, `bash scripts/test-plan.sh`, `actionlint`, `tofu fmt -check -recursive`
-and `check-jsonschema --schemafile hosting.schema.json hosting.json.example`
-(add `hosting.json` if present). The isolation check scans all tracked text
-including new workflows. Check runs OpenTofu 1.13.0 with backend initialization
-disabled, locked providers and mocks for both roots and both service modules.
-See [the workflow](.github/workflows/check.yml) for the commands. These checks
-need no live deployment credentials.
+Use OpenTofu 1.13.0. Run `actionlint`, `bash scripts/check-isolation.sh`,
+`tofu fmt -check -recursive` and
+`check-jsonschema --schemafile hosting.schema.json hosting.json.example`
+with `hosting.json` added if present. Follow [Check](.github/workflows/check.yml)
+for the locked, backend-disabled initialization and mock tests. After
+initialization run `python3 scripts/test-release.py` for real encrypted
+plans against loopback fixtures and `python3 scripts/test-deployment.py`
+for failed, stale and mismatched deployment responses. The checks need no
+live credentials.

@@ -42,7 +42,7 @@ jobs:
       - name: Format, validate and test with mock providers
         run: |
           tofu fmt -check -recursive
-          for root in bootstrap infra infra/modules/railway-service infra/modules/railway-internal-service; do
+          for root in bootstrap bootstrap/access release infra infra/modules/railway-service infra/modules/railway-internal-service; do
             if [[ "$root" == infra/modules/* ]]; then
               # Reuse only providers already verified against the app lock.
               tofu -chdir="$root" init -backend=false -input=false -plugin-dir="$PWD/infra/.terraform/providers"
@@ -52,6 +52,10 @@ jobs:
             tofu -chdir="$root" validate
             tofu -chdir="$root" test
           done
+      - name: Exercise release and access plans without live credentials
+        run: |
+          python3 scripts/test-deployment.py
+          python3 scripts/test-release.py
       - name: Validate manifests against the local schema
         run: |
           manifests=(hosting.json.example)
