@@ -3,62 +3,11 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: No shared-platform references
-        run: bash scripts/check-isolation.sh
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
-        with:
-          tofu_version: 1.13.0
-          tofu_wrapper: false
-      - name: Exercise the saved plan gate
-        run: bash scripts/test-plan.sh
-      - name: Verify fresh backend plans and secret metadata
-        run: bash bootstrap/test-review.sh
-      - name: Verify the operator-only project token provider
-        working-directory: bootstrap/railway
-        env:
-          GOTOOLCHAIN: go1.27.5
-        run: |
-          bash build.sh
-          tofu init -input=false -backend=false -lockfile=readonly -plugin-dir="$PWD/.terraform/mirror"
-          tofu validate
-          cd provider
-          go vet ./...
-          go test -count=1 ./...
-      - name: Validate one-time credential retirement
-        run: |
-          tofu -chdir=bootstrap/retire init -backend=false -input=false -lockfile=readonly
-          tofu -chdir=bootstrap/retire validate
-          bash bootstrap/retire/test.sh
-      - name: Format, validate and test with mock providers
-        run: |
-          tofu fmt -check -recursive
-          for root in bootstrap bootstrap/access release infra infra/modules/railway-service infra/modules/railway-internal-service; do
-            if [[ "$root" == infra/modules/* ]]; then
-              # Reuse only providers already verified against the app lock.
-              tofu -chdir="$root" init -backend=false -input=false -plugin-dir="$PWD/infra/.terraform/providers"
-            else
-              tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly
-            fi
-            tofu -chdir="$root" validate
-            tofu -chdir="$root" test
-          done
-      - name: Exercise release and access plans without live credentials
-        run: |
-          python3 scripts/test-deployment.py
-          python3 scripts/test-release.py
-      - name: Validate manifests against the local schema
-        run: |
-          manifests=(hosting.json.example)
-          if [[ -f hosting.json ]]; then manifests+=(hosting.json); fi
-          pipx run --spec "check-jsonschema==0.40.0" check-jsonschema \
-            --schemafile hosting.schema.json "${manifests[@]}"
+    uses: crvouga-organization/personal/.github/workflows/hosting.yml@main
+    with:
+      validate_only: true
