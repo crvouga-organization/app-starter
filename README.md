@@ -71,9 +71,9 @@ transfers separately with encrypted backups and an operator-reviewed saved
 plan. Keep destruction guards enabled. Never print or upload the JSON plan,
 which contains sensitive values.
 
-## Removing a database dependency
+## Retiring unused credentials
 
-After removing the last database input from all release paths, use the
+After moving off legacy database, dispatch, registry or backend inputs, use the
 [one-time operator procedure](bootstrap/retire/README.md) to remove the
 redundant repository credential copies. A new project can omit that directory
 and its validation step.

@@ -29,6 +29,23 @@ variable "passphrase" {
   }
 }
 
+variable "purpose" {
+  type = string
+  validation {
+    condition     = contains(["database", "dispatch", "publishing", "backend"], var.purpose)
+    error_message = "Select one documented retirement group."
+  }
+}
+
+locals {
+  groups = {
+    database   = ["PLANETSCALE_ORGANIZATION", "PLANETSCALE_SERVICE_TOKEN", "PLANETSCALE_SERVICE_TOKEN_ID"]
+    dispatch   = ["DEPLOY_DISPATCH_TOKEN"]
+    publishing = ["DEPLOY_DISPATCH_TOKEN", "GHCR_TOKEN"]
+    backend    = ["STATE_ACCESS_KEY_ID", "STATE_SECRET_ACCESS_KEY"]
+  }
+}
+
 variable "repository" {
   type = string
   validation {
@@ -36,9 +53,10 @@ variable "repository" {
     # passphrase during a destroy plan, before any remote deletion.
     condition = (
       can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$", var.repository)) &&
-      length(var.copies) == 3 && length(trimspace(var.passphrase)) >= 32
+      try(toset(keys(var.copies)) == toset(local.groups[var.purpose]), false) &&
+      length(trimspace(var.passphrase)) >= 32
     )
-    error_message = "Supply the exact destination, all three database credentials and the operator key."
+    error_message = "Supply the exact destination, the complete selected group and the operator key."
   }
 }
 
@@ -47,12 +65,10 @@ variable "copies" {
   type        = map(string)
   validation {
     condition = (
-      length(var.copies) > 0 && alltrue([for name, stamp in var.copies :
-        contains(["PLANETSCALE_ORGANIZATION", "PLANETSCALE_SERVICE_TOKEN_ID", "PLANETSCALE_SERVICE_TOKEN"], name)
-        && can(timecmp(stamp, stamp))
-      ])
+      try(toset(keys(var.copies)) == toset(local.groups[var.purpose]), false) &&
+      alltrue([for stamp in values(var.copies) : can(timecmp(stamp, stamp))])
     )
-    error_message = "Provide only reviewed legacy database credentials with valid timestamps."
+    error_message = "Provide only the exact reviewed credential group with valid timestamps."
   }
 }
 
