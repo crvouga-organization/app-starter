@@ -14,7 +14,9 @@ bytes encoded as 96 lowercase hex characters for each. Never put them in
 shell history, tracked files or command arguments. The operator Cloudflare
 token needs Workers R2 Storage Write and Account API Tokens Write, including
 permission group lookup. Keep that token local. The deploy workflow uses a
-separate credential for DNS and optional app storage.
+separate credential for DNS and optional app storage. The GitHub provider
+uses the operator's local login with repository secret management access.
+Keep both operator credentials off the deployment runner.
 
 In a private Bash session, set the destination and read the secrets silently.
 Choose an unused bucket name in the default R2 jurisdiction. Replace the
@@ -22,6 +24,9 @@ three example identifiers.
 
 ```bash
 set +x
+set -euo pipefail
+GITHUB_TOKEN="$(gh auth token --hostname github.com)"
+export GITHUB_TOKEN
 umask 077
 export TF_VAR_repository=owner/repository
 export TF_VAR_cloudflare_account_id=0123456789abcdef0123456789abcdef
@@ -43,64 +48,59 @@ An imported token cannot recover its one-time value. Recover the bootstrap
 backup for an existing managed token. If the token was managed elsewhere,
 plan a separate scoped token and retain the old one until cutover is verified.
 
-## Review and apply
+## Review and apply a new backend
+
+Pause competing releases. OpenTofu writes five repository Actions secrets
+directly from this backend. GitHub can overwrite a secret even during a
+create operation. Before planning and again before apply, confirm that
+none of the five names exist. The gate rejects incomplete metadata and
+any existing target name, including case differences.
 
 ```bash
-tofu -chdir=bootstrap plan -input=false -out=bootstrap.tfplan
+metadata=$(mktemp)
+trap 'rm -f "$metadata"' EXIT
+gh api "repos/$TF_VAR_repository/actions/secrets?per_page=100" > "$metadata"
+tofu -chdir=bootstrap plan -input=false -parallelism=1 -out=bootstrap.tfplan
+tofu -chdir=bootstrap show -json bootstrap.tfplan |
+  jq -e -f bootstrap/review.jq --arg repository "$TF_VAR_repository" \
+    --slurpfile inventory "$metadata" >/dev/null
 tofu -chdir=bootstrap show bootstrap.tfplan
 ```
 
-Review the human-readable plan privately. For a new project expect one R2
-bucket, one account token and one local `terraform_data` binding. Verify
-the destination repository, account and exact bucket. The token should
-allow only **Workers R2 Storage Bucket Item Write** on this single bucket.
-Stop on an account wildcard, unexpected changes, or any replacement or
-deletion. The three resources have `prevent_destroy`. Changes to the
-repository, account, bucket or app key require a deliberate migration.
-
-Apply only the reviewed file. Re-plan and review if anything changes.
+Review the plan privately. Expect exactly one R2 bucket, one account
+token, one local `terraform_data` binding and five repository secrets.
+Check the destination, account and exact bucket. Require **Workers R2
+Storage Bucket Item Write** limited to that bucket. Stop on any wildcard,
+unexpected change, replacement or deletion. All eight resources have
+destruction protection. Keep the encrypted plan private.
 
 ```bash
-tofu -chdir=bootstrap apply -input=false bootstrap.tfplan
+gh api "repos/$TF_VAR_repository/actions/secrets?per_page=100" |
+  cmp - "$metadata"
+tofu -chdir=bootstrap apply -input=false -parallelism=1 bootstrap.tfplan
+unset CLOUDFLARE_API_TOKEN TF_VAR_state_passphrase GITHUB_TOKEN
 ```
 
-After a successful apply, back up the encrypted local state off-machine
-in protected storage separate from the keys. Verify the backup is readable
-with the bootstrap key in an isolated working directory. Keep versioned
-backups after each change. Remove the used plan after review and apply.
+Back up the encrypted local state in protected storage separate from the
+keys. Verify independent recovery and confirm that GitHub lists the
+five expected names before enabling deployments. They are
+`CLOUDFLARE_ACCOUNT_ID`, `STATE_BUCKET`, `STATE_ACCESS_KEY_ID` (account
+token ID), `STATE_SECRET_ACCESS_KEY` (SHA-256 of the one-time token value)
+and `STATE_PASSPHRASE` (the application key). The operator key and raw
+token stay outside GitHub. Remove the used plan and unset the bootstrap
+key after verification. Keep a versioned backup after each change.
 
-## Transfer credentials
-
-Confirm that the destination is the intended repository and pause deployments.
-Run the entire block together. It verifies the saved repository name and
-streams the sensitive output directly to GitHub Actions secrets over stdin.
-Never run the raw output command by itself, use JSON plan output, or log
-the pipe. Keep the bootstrap key and operator token out of GitHub.
-
-```bash
-unset CLOUDFLARE_API_TOKEN TF_VAR_state_passphrase
-(
-  set -euo pipefail
-  test "$(tofu -chdir=bootstrap output -raw repository)" = "$TF_VAR_repository"
-  tofu -chdir=bootstrap output -raw github_secrets |
-    env -u TF_VAR_bootstrap_passphrase gh secret set --repo "$TF_VAR_repository" -f -
-)
-```
-
-After the block succeeds, run `unset TF_VAR_bootstrap_passphrase` and verify
-the five secret names in repository settings before enabling deployment. They are `CLOUDFLARE_ACCOUNT_ID`,
-`STATE_BUCKET`, `STATE_ACCESS_KEY_ID` (account token ID),
-`STATE_SECRET_ACCESS_KEY` (SHA-256 of the token value) and `STATE_PASSPHRASE`
-(the app key). No repository variable is required for the backend. If the
-transfer fails midway, re-load the bootstrap key and repeat the whole transfer
-with the same state. Do not create another bucket or regenerate keys.
+If any step fails, compare the encrypted state with the current bucket,
+token and secret metadata before planning again. Retain the original
+keys. Never apply a fresh bootstrap plan against an existing installation.
 
 ## Recovery
 
 Pause all writers and keep the existing resources. Restore the last known
 good encrypted bootstrap state and its key, reinitialize the pinned root
-and check `tofu -chdir=bootstrap output -raw repository`. Re-run the transfer
-if repository credentials were lost. For an application-state incident,
+and check `tofu -chdir=bootstrap output -raw repository`. If repository secrets were lost,
+review a saved plan against that restored state for exactly the missing
+entries. For an application-state incident,
 restore the matching encrypted `app.tfstate` backup under the same key in the
 same bucket through the application's OpenTofu recovery process. Verify
 lineage and serial against the live state before restoration. Review a saved
