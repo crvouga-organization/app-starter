@@ -4,7 +4,7 @@ Only an operator runs this root. It imports repository secret metadata and remov
 
 | `TF_VAR_purpose` | Exact entries | Evidence required before removal |
 | --- | --- | --- |
-| `database` | `PLANETSCALE_ORGANIZATION`, `PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN` | No workflow or application requires a database. |
+| `database` | `PLANETSCALE_ORGANIZATION`, `PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN` | The repository uses no database, or its operator has verified a complete transfer of database administration as described below. |
 | `dispatch` | `DEPLOY_DISPATCH_TOKEN` | The repository's release and package jobs both succeeded without the previous dispatch credential. |
 | `publishing` | `DEPLOY_DISPATCH_TOKEN`, `GHCR_TOKEN` | Neither credential is used by any release path, including image pulls and registry access. Verify the new deployment and its image source. |
 | `backend` | `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY` | A new single-bucket pair deployed successfully. Restore the current encrypted object independently and confirm its lineage, service and routing identities first. |
@@ -33,3 +33,12 @@ review retire
 ```
 
 4. Recheck the default revision and live metadata immediately before applying. Stop on any difference. Back up the encrypted state and plans. Apply the reviewed retirement plan with `tofu apply -parallelism=1 "$PRIVATE/retire.tfplan"`. Confirm only the approved copies disappeared, all other names and timestamps stayed the same, and the service still responds. Retain the encrypted evidence, then retire this working directory. For interrupted operations inspect the exact state and remaining metadata before making a new plan.
+
+## Projects that still use PostgreSQL
+
+Removing a service token is safe only when the operator can administer and recover the existing database independently. Keep all branch and role destruction guards. Preserve the original role password in protected storage before transferring state. PlanetScale returns that password only at creation.
+
+- Match the branch, application role, TLS connection and source revision to the live project. Verify an encrypted database backup and state restore before the transfer.
+- Use reviewed state-only removals and unchanged imports for existing resources. Require a second plan with no changes. If either database resource still belongs to the release root, stop.
+- Use the existing role for the project connection. Keep the provider credentials in operator storage. Confirm that the connection is identical to the original, the release can plan without administration credentials, and the new deployment and its public checks passed.
+- Independently restore the deployed state. Check the application variables, database role, branch and public service again. Only then retire the exact three repository copies using the `database` group. Leave the application connection and operator credentials intact.
