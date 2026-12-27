@@ -7,7 +7,8 @@ def expected:
    backend:["STATE_ACCESS_KEY_ID","STATE_SECRET_ACCESS_KEY"],
    registry:["GHCR_PUBLISH_TOKEN"],
    docker:["DOCKER_PASSWORD","DOCKER_USERNAME"],
-   dns:["CLOUDFLARE_API_TOKEN"]}[$purpose];
+   dns:["CLOUDFLARE_API_TOKEN"],
+   railway:["RAILWAY_TOKEN"]}[$purpose];
 def eligible:
   .change.before as $b |
   $b.secret_name as $name |
