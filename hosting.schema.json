@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/crvouga-organization/app-starter/main/hosting.schema.json",
   "title": "hosting.json",
   "description": "A repository's hosting, owned by that repository (app-starter).",
   "type": "object",
@@ -10,11 +9,11 @@
   ],
   "properties": {
     "$schema": {
-      "description": "This schema's URL, for editors.",
+      "description": "Path to the local schema for editors.",
       "type": "string"
     },
     "services": {
-      "description": "Each key is the Railway service name and the image name (docker.io/crvouga/chrisvouga-<name>).",
+      "description": "Each key is the Railway service name and the suffix for built images (docker.io/<namespace>/<repository>-<name>).",
       "type": "object",
       "minProperties": 1,
       "propertyNames": {

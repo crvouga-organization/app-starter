@@ -13,23 +13,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: No shared-platform references
+        run: bash scripts/check-isolation.sh
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: 1.13.0
           tofu_wrapper: false
-      - name: Format and validate
+      - name: Format, validate and test with mock providers
         run: |
           tofu fmt -check -recursive
-          tofu -chdir=infra init -backend=false -input=false
-          tofu -chdir=infra validate
-          tofu -chdir=infra test
-      - name: Validate example manifest
+          for root in bootstrap infra infra/modules/railway-service infra/modules/railway-internal-service; do
+            if [[ "$root" == infra/modules/* ]]; then
+              # Reuse only providers already verified against the app lock.
+              tofu -chdir="$root" init -backend=false -input=false -plugin-dir="$PWD/infra/.terraform/providers"
+            else
+              tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly
+            fi
+            tofu -chdir="$root" validate
+            tofu -chdir="$root" test
+          done
+      - name: Validate manifests against the local schema
         run: |
+          manifests=(hosting.json.example)
+          if [[ -f hosting.json ]]; then manifests+=(hosting.json); fi
           pipx run --spec "check-jsonschema==0.40.0" check-jsonschema \
-            --schemafile hosting.schema.json hosting.json.example
-      - name: No shared-platform references
-        run: |
-          if grep -rn 'crvouga-organization/personal\|secret/platform\|secret/apps' infra scripts hosting.json.example .github/workflows/deploy.yml; then
-            echo "::error::This repository must not reference another repository's platform."
-            exit 1
-          fi
+            --schemafile hosting.schema.json "${manifests[@]}"

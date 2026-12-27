@@ -96,9 +96,10 @@ resource "cloudflare_r2_bucket" "app" {
   lifecycle { prevent_destroy = true }
 }
 
-data "cloudflare_api_token_permission_groups_list" "r2" {
-  count = local.storage_enabled ? 1 : 0
-  name  = "Workers R2 Storage Bucket Item Write"
+data "cloudflare_account_api_token_permission_groups_list" "r2" {
+  count      = local.storage_enabled ? 1 : 0
+  account_id = var.cloudflare_account_id
+  name       = "Workers R2 Storage Bucket Item Write"
 }
 
 resource "cloudflare_account_token" "app" {
@@ -107,7 +108,7 @@ resource "cloudflare_account_token" "app" {
   name       = "${var.project_name}-object-store"
   policies = [{
     effect            = "allow"
-    permission_groups = [{ id = one(data.cloudflare_api_token_permission_groups_list.r2[0].result).id }]
+    permission_groups = [{ id = one(data.cloudflare_account_api_token_permission_groups_list.r2[0].result).id }]
     resources         = jsonencode({ "com.cloudflare.edge.r2.bucket.${var.cloudflare_account_id}_default_${cloudflare_r2_bucket.app[0].name}" = "*" })
   }]
 }

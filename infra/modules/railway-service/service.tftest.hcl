@@ -32,7 +32,7 @@ variables {
 run "image_and_environment" {
   command = plan
   assert {
-    condition     = length(graphql_mutation.registry_credentials) == 0
+    condition     = railway_service.this.source_image_registry_username == null && railway_service.this.source_image_registry_password == null
     error_message = "Public image services must not receive private registry credentials."
   }
   assert {
@@ -67,8 +67,8 @@ run "locked_writer_handoff" {
   command = plan
   variables {
     service = {
-      id          = "9router"
-      hostname    = "9router.example.com"
+      id          = "writer"
+      hostname    = "writer.example.com"
       port        = 20128
       health_path = "/api/health"
       railway     = { sleep = false, health_check = false }
@@ -122,16 +122,15 @@ run "volume_rejects_multiple_writers" {
   expect_failures = [railway_service.this]
 }
 
-
-run "missing_registry_password" {
+run "rejects_registry_credentials" {
   command = plan
   variables {
     service = {
       id       = "private-app"
       hostname = "private.example.com"
       port     = 8080
-      railway  = { registry = { username = "example", vault_key = "GHCR_TOKEN" } }
+      railway  = { registry = { username = "example" } }
     }
   }
-  expect_failures = [graphql_mutation.registry_credentials[0]]
+  expect_failures = [railway_service.this]
 }
