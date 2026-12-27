@@ -13,10 +13,9 @@
         "PORT": "8080",
         "NODE_ENV": "production"
       },
-      "secrets": ["SESSION_SECRET"],
-      "railway": {
-        "sleep": false
-      }
+      "secrets": [
+        "SESSION_SECRET"
+      ]
     }
   }
 }
