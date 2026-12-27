@@ -10,7 +10,6 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
 defaults:
   run:
     shell: bash
@@ -27,6 +26,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: No shared-platform references
+        run: bash scripts/check-isolation.sh
       - id: check
         run: |
           if [[ -f hosting.json ]]; then echo "has_manifest=true" >> "$GITHUB_OUTPUT"; else echo "has_manifest=false" >> "$GITHUB_OUTPUT"; fi
@@ -121,7 +122,10 @@ jobs:
       TF_VAR_image_prefix: ${{ github.event.repository.name }}
       TF_VAR_postgres_organization: ${{ secrets.PLANETSCALE_ORGANIZATION }}
       TF_VAR_primary_zone: ${{ vars.PRIMARY_ZONE }}
-      TF_VAR_zones: ${{ vars.ZONE_IDS }}
+      TF_VAR_zones: ${{ vars.ZONE_IDS || '{}' }}
+      TF_VAR_database_name: ${{ vars.DATABASE_NAME }}
+      TF_VAR_bucket_name: ${{ vars.BUCKET_NAME }}
+      TF_VAR_region: ${{ vars.RAILWAY_REGION || 'us-west2' }}
       AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
       AWS_EC2_METADATA_DISABLED: "true"
@@ -133,38 +137,45 @@ jobs:
         with:
           tofu_version: 1.13.0
           tofu_wrapper: false
-      - name: Build app secrets
-        # One env line per secret named in hosting.json. Secrets never enter
-        # the manifest; only their names do.
-        id: app_secrets
+      - name: Configure state and inputs
         env:
+          STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
+          IMAGE_TAG: ${{ github.sha }}
+          # Only explicitly mapped secrets can be requested by hosting.json.
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
         run: |
           set -euo pipefail
           umask 077
-          jq -n --arg SESSION_SECRET "$SESSION_SECRET" \
-            '{ SESSION_SECRET: $SESSION_SECRET }' > infra/app-secrets.json
-      - name: Configure state and inputs
-        env:
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          umask 077
-          jq -n --arg bucket "${{ secrets.STATE_BUCKET }}" \
-                --arg endpoint "https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
-                --arg key "app.tfstate" '{
-            bucket: $bucket, key: $key, region: "auto", endpoints: { s3: $endpoint },
+          : "${STATE_BUCKET:?Missing STATE_BUCKET}" "${TF_VAR_cloudflare_account_id:?Missing CLOUDFLARE_ACCOUNT_ID}"
+          : "${AWS_ACCESS_KEY_ID:?Missing STATE_ACCESS_KEY_ID}" "${AWS_SECRET_ACCESS_KEY:?Missing STATE_SECRET_ACCESS_KEY}"
+          : "${TF_VAR_state_passphrase:?Missing STATE_PASSPHRASE}" "${TF_VAR_railway_token:?Missing RAILWAY_TOKEN}"
+          if [[ "$STATE_BUCKET" == "$TF_VAR_bucket_name" ]]; then
+            echo '::error::Application storage must be separate from the state bucket.'
+            exit 1
+          fi
+          if [[ -n "$TF_VAR_database_name" ]]; then
+            : "${TF_VAR_postgres_organization:?Missing PLANETSCALE_ORGANIZATION}"
+            : "${TF_VAR_planetscale_service_token_id:?Missing PLANETSCALE_SERVICE_TOKEN_ID}"
+            : "${TF_VAR_planetscale_service_token:?Missing PLANETSCALE_SERVICE_TOKEN}"
+          fi
+          if [[ -n "$TF_VAR_bucket_name" ]] || jq -e 'any(.services[]; .hostname != null)' hosting.json >/dev/null; then
+            : "${TF_VAR_cloudflare_api_token:?Missing CLOUDFLARE_API_TOKEN}"
+          fi
+          jq -n '{
+            bucket: env.STATE_BUCKET, key: "app.tfstate", region: "auto",
+            endpoints: { s3: "https://\(env.TF_VAR_cloudflare_account_id).r2.cloudflarestorage.com" },
             skip_credentials_validation: true, skip_region_validation: true,
             skip_requesting_account_id: true, skip_metadata_api_check: true,
             use_path_style: true, use_lockfile: true
           }' > infra/backend.backend.json
-          jq -n --arg repository "$TF_VAR_repository" --arg tag "$IMAGE_TAG" \
-            --argjson manifest "$(cat hosting.json)" \
-            --argjson app_secrets "$(cat infra/app-secrets.json)" \
-            --argjson otel 'null' \
-            '{ repository: $repository, image_tag: $tag, manifest: $manifest, app_secrets: $app_secrets, otel: $otel }' \
-            > infra/app.auto.tfvars.json
-          rm -f infra/app-secrets.json
+          jq -e '
+            {SESSION_SECRET: env.SESSION_SECRET} as $allowed
+            | ([.services[] | .secrets[]?] | unique | map(
+                if ($allowed[.] // "") == "" then error("Missing or unmapped app secret: \(.)")
+                else {key: ., value: $allowed[.]} end
+              ) | from_entries) as $secrets
+            | {image_tag: env.IMAGE_TAG, manifest: ., app_secrets: $secrets}
+          ' hosting.json > infra/app.auto.tfvars.json
       - name: Initialize
         run: tofu -chdir=infra init -input=false -lockfile=readonly -backend-config=backend.backend.json
       - name: Plan
@@ -182,3 +193,6 @@ jobs:
             echo "::error::$url did not answer after the deployment."
             exit 1
           done
+      - name: Remove local deployment files
+        if: always()
+        run: rm -f infra/app.auto.tfvars.json infra/backend.backend.json infra/app.tfplan

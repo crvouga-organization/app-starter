@@ -1,0 +1,12 @@
+.terraform/
+/infra/modules/*/.terraform.lock.hcl
+*.tfstate*
+*.tfplan*
+*.tfvars
+*.tfvars.json
+*.backend.json
+app-secrets.json
+.env
+.env.*
+crash.log
+crash.*.log

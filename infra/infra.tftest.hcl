@@ -21,7 +21,7 @@ mock_provider "cloudflare" {
   mock_data "cloudflare_zone" {
     defaults = { id = "zone-other" }
   }
-  mock_data "cloudflare_api_token_permission_groups_list" {
+  mock_data "cloudflare_account_api_token_permission_groups_list" {
     defaults = { result = [{ id = "group-id", name = "Workers R2 Storage Bucket Item Write", scopes = [] }] }
   }
 }
@@ -120,4 +120,33 @@ run "rejects_unknown_fields" {
     manifest = { services = { web = { image = "x", port = 80, platform = ["DATABASE_URL"] } } }
   }
   expect_failures = [var.manifest]
+}
+
+run "image_only_without_optional_inputs" {
+  command = plan
+  variables {
+    manifest = { services = {
+      worker = { image = "docker.io/example/worker:1", port = 8080 }
+    } }
+    app_secrets                  = {}
+    zones                        = {}
+    primary_zone                 = ""
+    cloudflare_api_token         = ""
+    image_owner                  = ""
+    postgres_organization        = ""
+    planetscale_service_token_id = ""
+    planetscale_service_token    = ""
+    database_name                = ""
+    bucket_name                  = ""
+  }
+  assert {
+    condition = (
+      local.images["worker"] == "docker.io/example/worker:1" &&
+      length(local.variables["worker"]) == 0 &&
+      length(module.internal_service) == 1 && length(module.service) == 0 &&
+      length(planetscale_postgres_branch.this) == 0 && length(cloudflare_r2_bucket.app) == 0 &&
+      length(cloudflare_account_token.app) == 0
+    )
+    error_message = "An internal published image needs no build, public zone, app secrets, database or object storage."
+  }
 }

@@ -32,6 +32,10 @@ resource "railway_service" "this" {
     ignore_changes  = [source_image, volume, regions]
     prevent_destroy = true
     precondition {
+      condition     = try(var.service.railway.registry, null) == null
+      error_message = "Deploy a public image without registry credentials."
+    }
+    precondition {
       condition     = try(var.service.railway.volume, null) == null || try(var.service.railway.replicas, 1) == 1
       error_message = "A volume-backed service must run exactly one replica."
     }
@@ -208,6 +212,7 @@ resource "graphql_mutation" "image" {
 }
 
 resource "railway_variable_collection" "this" {
+  count          = length(nonsensitive(keys(var.variables))) == 0 ? 0 : 1
   service_id     = railway_service.this.id
   environment_id = var.environment_id
   variables      = [for name, value in var.variables : { name = name, value = value }]

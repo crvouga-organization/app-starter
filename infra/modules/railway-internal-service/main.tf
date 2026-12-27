@@ -213,6 +213,7 @@ resource "graphql_mutation" "image" {
 }
 
 resource "railway_variable_collection" "this" {
+  count          = length(nonsensitive(keys(var.variables))) == 0 ? 0 : 1
   service_id     = railway_service.this.id
   environment_id = var.environment_id
   variables      = [for name, value in var.variables : { name = name, value = value }]
