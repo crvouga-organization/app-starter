@@ -1,7 +1,10 @@
 # Compare to the independent metadata snapshot. No secret values are readable.
 def timestamp: sub(" \\+0000 UTC$"; "Z") | sub(" "; "T");
 def expected:
-  ["PLANETSCALE_ORGANIZATION","PLANETSCALE_SERVICE_TOKEN","PLANETSCALE_SERVICE_TOKEN_ID"];
+  {database:["PLANETSCALE_ORGANIZATION","PLANETSCALE_SERVICE_TOKEN","PLANETSCALE_SERVICE_TOKEN_ID"],
+   dispatch:["DEPLOY_DISPATCH_TOKEN"],
+   publishing:["DEPLOY_DISPATCH_TOKEN","GHCR_TOKEN"],
+   backend:["STATE_ACCESS_KEY_ID","STATE_SECRET_ACCESS_KEY"]}[$purpose];
 def eligible:
   .change.before as $b |
   $b.secret_name as $name |
@@ -19,6 +22,7 @@ def eligible:
    else false end);
 
 .errored == false and (.resource_drift // []) == [] and
+expected != null and .variables.purpose.value == $purpose and
 .variables.repository.value == $repository and .variables.copies.value == $copies and
 ($copies | keys) == expected and
 ([.resource_changes[].change.before.secret_name] | sort) == expected and
