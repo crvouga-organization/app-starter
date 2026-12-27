@@ -69,6 +69,7 @@ resource "planetscale_postgres_branch" "this" {
   name          = "main"
   region        = var.postgres_region
   cluster_size  = var.postgres_cluster_size
+  replicas      = 0
   major_version = 18
   lifecycle {
     prevent_destroy = true
